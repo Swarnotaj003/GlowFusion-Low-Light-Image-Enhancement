@@ -1,0 +1,20 @@
+# Deep Learning
+torch
+torchvision
+
+# Image Processing
+numpy
+Pillow
+opencv-python
+
+# Data Visualization
+matplotlib
+seaborn
+
+# Evaluation Metrics
+scikit-image
+lpips
+
+# Jupyter Notebook
+jupyter
+ipykernel
