@@ -4,6 +4,8 @@ from pathlib import Path
 import torch
 from PIL import Image
 from torch.utils.data import Dataset, DataLoader
+from torch.utils.data import ConcatDataset, Subset
+
 from torchvision import transforms
 from torchvision.transforms import functional as TF
 
@@ -115,34 +117,48 @@ class LOLDataset(Dataset):
         return low_tensor, normal_tensor
 
 
-def create_dataloaders(subsets, batch_size=2, num_workers=0, patch_size=64):
-    datasets = {}
-    dataloaders = {}
+def create_train_val_dataloaders(
+    subsets, batch_size=4, num_workers=0, patch_size=64, val_ratio=0.1, seed=42
+):
+    train_datasets = []
+    val_datasets = []
 
-    # Create datasets for each subset and split
-    for subset_name, subset_path in subsets.items():
-        datasets[subset_name] = {
-            "train": LOLDataset(subset_path, "Train", augment=True, patch_size=patch_size),
-            "test": LOLDataset(subset_path, "Test", augment=False, patch_size=patch_size)
-        }
+    generator = torch.Generator().manual_seed(seed)
+
+    # Create training and validation datasets for each subset
+    for subset_path in subsets.values():
+        train_dataset = LOLDataset(subset_path, "Train", augment=True, patch_size=patch_size)
+        val_dataset = LOLDataset(subset_path, "Train", augment=False, patch_size=patch_size)
+
+        # Generate reproducible split indices
+        indices = torch.randperm(len(train_dataset), generator=generator).tolist()
+        val_size = round(len(train_dataset) * val_ratio)
+
+        train_indices = indices[val_size:]
+        val_indices = indices[:val_size]
+
+        train_datasets.append(Subset(train_dataset, train_indices))
+        val_datasets.append(Subset(val_dataset, val_indices))
+
+    # Combine all subsets
+    train_dataset = ConcatDataset(train_datasets)
+    val_dataset = ConcatDataset(val_datasets)
 
     # Create DataLoaders
-    for subset_name, dataset_group in datasets.items():
-        dataloaders[subset_name] = {
-            "train": DataLoader(
-                dataset_group["train"],
-                batch_size=batch_size,
-                shuffle=True,
-                num_workers=num_workers,
-                pin_memory=torch.cuda.is_available()
-            ),
-            "test": DataLoader(
-                dataset_group["test"],
-                batch_size=1,
-                shuffle=False,
-                num_workers=num_workers,
-                pin_memory=torch.cuda.is_available()
-            )
-        }
+    train_loader = DataLoader(
+        train_dataset,
+        batch_size=batch_size,
+        shuffle=True,
+        num_workers=num_workers,
+        pin_memory=torch.cuda.is_available()
+    )
 
-    return datasets, dataloaders
+    val_loader = DataLoader(
+        val_dataset,
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=num_workers,
+        pin_memory=torch.cuda.is_available()
+    )
+
+    return train_loader, val_loader 
