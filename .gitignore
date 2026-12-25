@@ -1,3 +1,9 @@
 # dataset
 /data/raw/*
 /data/processed/*
+
+# pycache
+*/__pycache__/*
+
+# model checkpoints
+/checkpoints/
